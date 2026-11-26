@@ -175,6 +175,7 @@
 		48AE2C9989F8FA2AA99D2D61 /* CalcPercent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B4495E56754B05B5F3551D /* CalcPercent.swift */; };
 		48F5623110FDD1FC69CEAF7A /* DisabledApplicationsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5061C8D4F15F068C4EC5E7A /* DisabledApplicationsSection.swift */; };
 		490729CFD28033431962367B /* ArmedHover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81E2A3F7C4FCA7120A3F6EF5 /* ArmedHover.swift */; };
+		49DDC7C5BC5D4DCF10049447 /* FFFMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A2537B99AEDB527A1B9EAC /* FFFMatcher.swift */; };
 		4A09D85BDD4A75B1FF1BABA5 /* CameraSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD42AFBAB42DB5BF5FE1BCE /* CameraSession.swift */; };
 		4C1787D99E49A84C0647C5D8 /* BackupCategorySelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7945C129A685FC29FBA70EE4 /* BackupCategorySelection.swift */; };
 		4C62146D3E345F256342B701 /* ClipboardTextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7D18BE38D2CD54CE6AB6DC /* ClipboardTextExtractor.swift */; };
@@ -800,6 +801,7 @@
 		524404EF88622426B0AA4E33 /* PaletteEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteEnvironment.swift; sourceTree = "<group>"; };
 		525AE0062E8E8F00E21BAEF9 /* NotesWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesWindowController.swift; sourceTree = "<group>"; };
 		52998BAB1D8287CF14E46EF0 /* SettingsBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackup.swift; sourceTree = "<group>"; };
+		52A2537B99AEDB527A1B9EAC /* FFFMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFFMatcher.swift; sourceTree = "<group>"; };
 		52B4D6A1F570D720FB1DBB6B /* FirefoxBrowserExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirefoxBrowserExtension.swift; sourceTree = "<group>"; };
 		52BD814D567DFEFD303B1750 /* PaletteRowIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteRowIndex.swift; sourceTree = "<group>"; };
 		5311551EDC3AE497384CDE89 /* NoteSwitcherWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteSwitcherWindowController.swift; sourceTree = "<group>"; };
@@ -2517,6 +2519,7 @@
 			isa = PBXGroup;
 			children = (
 				66ED86347D3F1FA1531C4D40 /* AppsExtension.swift */,
+				52A2537B99AEDB527A1B9EAC /* FFFMatcher.swift */,
 				52B4D6A1F570D720FB1DBB6B /* FirefoxBrowserExtension.swift */,
 				2A2391AB15A50D36C0A8AE65 /* NativeExtension.swift */,
 			);
@@ -3191,6 +3194,7 @@
 				7D027F24478DAB019076CA10 /* EventDraft.swift in Sources */,
 				A33EA048BC22D7313F4D480C /* EventDraftFields.swift in Sources */,
 				A6200866E3416744A6E8B6E5 /* ExecutableLocator.swift in Sources */,
+				49DDC7C5BC5D4DCF10049447 /* FFFMatcher.swift in Sources */,
 				0E2C10EDA6444D3ACF8F6F71 /* Fallback.swift in Sources */,
 				DFED3F4C7B67FED3DBD016E5 /* FallbackActionsMenu.swift in Sources */,
 				30EA70771C555C136F56BA70 /* FallbackCoordinator.swift in Sources */,
@@ -3586,9 +3590,20 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Rust/tinycast-fff/target/release",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ltinycast_fff",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinycast.app.dev;
 				PRODUCT_NAME = "Tinycast Dev";
 				SDKROOT = macosx;
+				SWIFT_INCLUDE_PATHS = (
+					"$(SRCROOT)/Rust/tinycast-fff/include",
+				);
 			};
 			name = Debug;
 		};
@@ -3603,8 +3618,19 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Rust/tinycast-fff/target/release",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ltinycast_fff",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinycast.app;
 				SDKROOT = macosx;
+				SWIFT_INCLUDE_PATHS = (
+					"$(SRCROOT)/Rust/tinycast-fff/include",
+				);
 			};
 			name = Release;
 		};

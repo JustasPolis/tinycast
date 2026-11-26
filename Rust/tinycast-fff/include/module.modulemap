@@ -1,0 +1,4 @@
+module TinycastFFF {
+    header "tinycast_fff.h"
+    export *
+}

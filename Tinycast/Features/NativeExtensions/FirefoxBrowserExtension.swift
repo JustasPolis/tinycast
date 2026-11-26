@@ -314,136 +314,39 @@ final class FirefoxBrowserExtension: NativeExtension {
         }
     }
 
-    // MARK: - Fast Off-Main-Thread UTF-8 Fuzzy Search
+    // MARK: - fff (neo_frizbee) SIMD Smith-Waterman Typo-Resistant Search
 
     private nonisolated static func rankResults(
         query: String, pages: [Page], history: [HistoryEntry]
     ) -> [Item] {
-        let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map { Array($0.utf8) }
-        guard !terms.isEmpty else { return pages.map(Item.tab) }
+        // 1. Open tabs via fff SIMD matcher
+        let tabHaystacks = pages.map { "\($0.title) \(normalizeURL($0.url))" }
+        let tabMatches = FFFMatcher.match(query: query, haystacks: tabHaystacks, limit: pages.count)
+        let matchedTabs = tabMatches.map { pages[$0.index] }
 
-        var rankedTabs: [(page: Page, score: Int)] = []
-        rankedTabs.reserveCapacity(pages.count)
-        for page in pages {
-            let normURL = normalizeURL(page.url)
-            if let score = scoreCandidate(terms: terms, title: page.title.lowercased(), url: normURL)
-            {
-                rankedTabs.append((page, score))
-            }
-        }
-        rankedTabs.sort { $0.score > $1.score }
+        var result = matchedTabs.map(Item.tab)
+        let openTabURLs = Set(matchedTabs.map(\.url))
 
-        var result = rankedTabs.map { Item.tab($0.page) }
-        let openTabURLs = Set(rankedTabs.map { $0.page.url })
+        // 2. History & bookmarks via fff SIMD matcher + frecency/bookmark boost
+        let historyHaystacks = history.map { "\($0.title) \($0.normalizedURL)" }
+        let historyMatches = FFFMatcher.match(
+            query: query, haystacks: historyHaystacks, limit: 80)
 
-        var topHistory: [(entry: HistoryEntry, score: Int)] = []
-        topHistory.reserveCapacity(32)
-        for entry in history {
+        var scoredHistory: [(entry: HistoryEntry, score: Int)] = []
+        scoredHistory.reserveCapacity(historyMatches.count)
+        for m in historyMatches {
+            let entry = history[m.index]
             if openTabURLs.contains(entry.url) { continue }
-            guard
-                let matchScore = scoreCandidate(
-                    terms: terms, title: entry.searchTitle, url: entry.searchURL)
-            else { continue }
-            let frecencyBonus = min(15_000, max(0, entry.frecency) / 2)
-            let bookmarkBonus = entry.isBookmark ? 3_000 : 0
-            topHistory.append((entry, matchScore + frecencyBonus + bookmarkBonus))
+            // Combine neo_frizbee Smith-Waterman score with gentle frecency/bookmark tie-breaking.
+            let frecencyBonus = min(40, max(0, entry.frecency) / 250)
+            let bookmarkBonus = entry.isBookmark ? 15 : 0
+            scoredHistory.append((entry, m.score + frecencyBonus + bookmarkBonus))
         }
-        topHistory.sort { $0.score > $1.score }
-        result.append(contentsOf: topHistory.prefix(12).map { Item.history($0.entry) })
+        scoredHistory.sort { $0.score > $1.score }
+        result.append(contentsOf: scoredHistory.prefix(12).map { Item.history($0.entry) })
 
         result.append(.openNew(query))
         return result
-    }
-
-    private nonisolated static func scoreCandidate(
-        terms: [[UInt8]], title: String, url: String
-    ) -> Int? {
-        var total = 0
-        for term in terms {
-            let tScore = title.isEmpty ? nil : fastFuzzyScore(query: term, candidate: title)
-            let uScore = fastFuzzyScore(query: term, candidate: url)
-            switch (tScore, uScore) {
-            case (let a?, let b?): total += max(a, b)
-            case (let a?, nil): total += a
-            case (nil, let b?): total += b
-            case (nil, nil): return nil
-            }
-        }
-        return total
-    }
-
-    private nonisolated static func fastFuzzyScore(query: [UInt8], candidate: String) -> Int? {
-        guard !query.isEmpty else { return 0 }
-        return candidate.utf8.withContiguousStorageIfAvailable { buf -> Int? in
-            scoreBytes(query: query, cand: buf)
-        } ?? scoreBytes(query: query, cand: Array(candidate.utf8))
-    }
-
-    private nonisolated static func scoreBytes<C: RandomAccessCollection>(
-        query: [UInt8], cand: C
-    ) -> Int? where C.Element == UInt8, C.Index == Int {
-        let qLen = query.count
-        let cLen = cand.count
-        guard qLen <= cLen else { return nil }
-
-        let firstByte = query[0]
-        var bestSubstringScore: Int?
-        var i = 0
-        let limit = cLen - qLen
-        while i <= limit {
-            if cand[i] == firstByte {
-                var matched = true
-                var j = 1
-                while j < qLen {
-                    if cand[i + j] != query[j] {
-                        matched = false
-                        break
-                    }
-                    j += 1
-                }
-                if matched {
-                    if i == 0 {
-                        return cLen == qLen ? 100_000 : 90_000 - min(cLen, 500)
-                    }
-                    let prev = cand[i - 1]
-                    let isBoundary =
-                        prev == 0x20 || prev == 0x2F || prev == 0x2E || prev == 0x2D
-                        || prev == 0x5F || prev == 0x3F || prev == 0x26 || prev == 0x3D
-                    let s = (isBoundary ? 80_000 : 70_000) - min(i, 200) - min(cLen, 500)
-                    if bestSubstringScore == nil || s > bestSubstringScore! {
-                        bestSubstringScore = s
-                        if isBoundary { return s }
-                    }
-                }
-            }
-            i += 1
-        }
-        if let bestSubstringScore { return bestSubstringScore }
-
-        guard qLen >= 2 else { return nil }
-        var qi = 0
-        var bonus = 0
-        var prevMatch = -2
-        for ci in 0..<cLen {
-            if cand[ci] == query[qi] {
-                if ci == prevMatch + 1 { bonus += 40 }
-                if ci == 0 {
-                    bonus += 60
-                } else {
-                    let prev = cand[ci - 1]
-                    if prev == 0x20 || prev == 0x2F || prev == 0x2E || prev == 0x2D || prev == 0x5F
-                    {
-                        bonus += 50
-                    }
-                }
-                prevMatch = ci
-                qi += 1
-                if qi == qLen {
-                    return 40_000 + bonus - min(cLen, 500)
-                }
-            }
-        }
-        return nil
     }
 
     // MARK: - URL normalization & resolution

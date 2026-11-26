@@ -22,6 +22,7 @@ buildServer.json
 .compile
 .swiftpm/
 .build/
+Rust/tinycast-fff/target/
 
 # Build output
 build/
@@ -49,6 +50,7 @@ Carthage/Build/
 
 # Tuist (if ever added)
 Tuist/.build/
+Rust/tinycast-fff/target/
 
 # Extension runtime toolchain (Scripts/raycast-runtime)
 node_modules/

@@ -70,10 +70,14 @@ enum FuzzyMatch {
                 tier: isWordStart(c, range.lowerBound) ? .wordStart : .substring, offset: offset,
                 queryLength: query.characters.count, candidateLength: length, spread: 0)
         }
-        guard let spread = subsequenceScore(query.characters, c) else { return nil }
+        // Use neo_frizbee (fff) SIMD Smith-Waterman with adaptive typo resistance for fuzzy hits.
+        // Require query length >= 2 for fuzzy/typo matching so 1-char queries stay crisp.
+        guard query.characters.count >= 2,
+            let score = FFFMatcher.scoreSingle(query: q, candidate: c)
+        else { return nil }
         return Match(
             tier: .subsequence, offset: 0, queryLength: query.characters.count,
-            candidateLength: length, spread: spread)
+            candidateLength: length, spread: score)
     }
 
     /// Score-only form, for callers that rank one field and don't band by match strength.
