@@ -43,6 +43,12 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
+    func prewarm() {
+        let p = ensurePanel()
+        positionPanel(p, collapsed: core.paletteCoordinator.paletteIsCollapsed)
+        p.contentView?.layoutSubtreeIfNeeded()
+    }
+
     /// What the palette covered when it was summoned, for anything it expands into on dismissal.
     var previousTarget: InjectionTarget? {
         InjectionTarget.behindPalette(ownWindow: previousOwnWindow, app: previousApp)
@@ -60,6 +66,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             if key !== panel { previousOwnWindow = key }
             // Once per summon, and from `previousApp`, so the label names the paste target.
             core.palette.pasteTarget = PasteTarget(app: previousApp)
+            let isFirstMount = (self.panel == nil)
             let panel = ensurePanel()
             // Open disarmed: a pointer already over a row must not highlight it.
             core.palette.disarmHoverHighlight(pointerAt: NSEvent.mouseLocation)
@@ -67,8 +74,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             anchor = nil
             // Size and place before ordering front, so a compact summon never flashes.
             positionPanel(panel, collapsed: core.paletteCoordinator.paletteIsCollapsed)
-            // Flush first-mount layout off-screen, so the safe-area settle isn't visible.
-            panel.contentView?.layoutSubtreeIfNeeded()
+            // Only flush off-screen layout on first mount — on warm opens it wastes ~35ms!
+            if isFirstMount {
+                panel.contentView?.layoutSubtreeIfNeeded()
+            }
             core.inputSourceSwitcher.beginSession(
                 preferredInputSourceID: core.settings.autoSwitchInputSourceID)
             // Events go stale while the palette is closed, and the countdown only ticks while up.
@@ -164,8 +173,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
 
     /// Pop to Root Search: reset now, or after the delay unless a reopen consumes it.
     private func schedulePopToRoot() {
-        // Don't pop to root if an extension is waiting for OAuth authorization in the browser.
-        guard !core.extensions.isAuthorizing else { return }
         popToRootTimer?.invalidate()
         let timeout = core.settings.popToRootTimeout
         guard timeout != .immediately else {
@@ -175,7 +182,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         popToRootTimer = Timer.scheduledTimer(withTimeInterval: timeout.interval, repeats: false) {
             [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.core.extensions.isAuthorizing else { return }
+                guard let self else { return }
                 self.popToRootTimer = nil
                 self.popToRoot()
             }
@@ -189,7 +196,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
 
     /// Skip the Pop to Root Search delay, for a close that means to reset as well as hide.
     func popToRootNow() {
-        guard !core.extensions.isAuthorizing else { return }
         popToRootTimer?.invalidate()
         popToRootTimer = nil
         popToRoot()
@@ -318,10 +324,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             guard let core = self?.core, core.palette.query.isEmpty else { return false }
             // A form field owns the key: the text it deletes is the field's, not a query's.
             if core.palette.isEditingField { return false }
-            if core.palette.mode == .extensionCommand {
-                core.extensionCoordinator.exitExtensionScreen()
-                return true
-            }
             if core.palette.mode == .ai, core.aiChatCoordinator.removeLastAttachment() {
                 return true
             }

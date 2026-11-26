@@ -97,34 +97,6 @@ enum AppActionsMenu {
                     core.uninstallCoordinator.beginUninstall(app)
                 })
         }
-        if app.kind == .extensionCommand {
-            if core.extensions.isBackgroundSchedulable(for: app) {
-                let enabled = core.extensions.isBackgroundEnabled(for: app)
-                items.append(
-                    PopoverMenuItem(
-                        title: enabled ? "Disable Background Refresh" : "Enable Background Refresh",
-                        systemImage: enabled ? "pause.circle" : "play.circle", startsSection: true
-                    ) {
-                        core.extensions.toggleBackgroundRefresh(for: app)
-                    })
-                if enabled {
-                    items.append(
-                        PopoverMenuItem(title: "Refresh Now", systemImage: "arrow.clockwise") {
-                            core.extensions.refreshNow(app)
-                        })
-                }
-            }
-            items.append(
-                PopoverMenuItem(
-                    title: "Configure Extension", systemImage: "slider.horizontal.3", startsSection: true
-                ) {
-                    core.extensionCoordinator.showExtensionSettings(for: app)
-                })
-            items.append(
-                PopoverMenuItem(title: "Uninstall Extension", systemImage: "trash", isDestructive: true) {
-                    core.extensionCoordinator.confirmUninstall(app)
-                })
-        }
         return PopoverMenuContent(header: app.name, items: items)
     }
 }

@@ -35,6 +35,10 @@ final class PaletteCoordinator {
 
     var isVisible: Bool { windowController.isVisible }
 
+    func prewarm() {
+        windowController.prewarm()
+    }
+
     /// The app an action acts on: the one displaced, else what a hotkey found frontmost.
     var targetApp: NSRunningApplication? {
         windowController.isVisible

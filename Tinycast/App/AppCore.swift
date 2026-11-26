@@ -21,6 +21,7 @@ final class AppCore {
     let textInjector: TextInjector
     let hotKeys = HotKeyManager()
     let hyperKeyTap = HyperKeyTap()
+    let keyRemapper = KeyRemapperTap()
     let windowMover = WindowMover()
     let spaceSwitcher = SpaceSwitcher()
     let inputSourceSwitcher = InputSourceSwitcher()
@@ -50,7 +51,7 @@ final class AppCore {
     let activationPolicy = ActivationPolicy()
     let uninstall = UninstallSession()
     let notesStore: NotesStore
-    let extensions: ExtensionManager
+    let nativeExtensions = NativeExtensionManager()
     let chatHistory: ChatHistoryStore
     let aiChat: AIChatState
     let aiSettings = AISettingsStore(
@@ -98,9 +99,6 @@ final class AppCore {
         session: uninstall, palette: palette, paletteCoordinator: paletteCoordinator,
         appIndex: appIndex, runningApps: runningApps, hotKeys: hotKeys, favorites: favorites,
         visibility: visibility, ranking: launcherRanking, aliases: aliases, core: self)
-    @ObservationIgnored private(set) lazy var extensionCoordinator = ExtensionCoordinator(
-        extensions: extensions, palette: palette, paletteCoordinator: paletteCoordinator,
-        settingsCoordinator: settingsCoordinator, settings: settings, core: self)
     @ObservationIgnored private(set) lazy var windowCommandCoordinator = WindowCommandCoordinator(
         settings: settings, paletteCoordinator: paletteCoordinator, windowMover: windowMover,
         spaceSwitcher: spaceSwitcher, customSizes: customWindowSizes)
@@ -147,7 +145,7 @@ final class AppCore {
         snippetCoordinator: snippetCoordinator, fileSearchCoordinator: fileSearchCoordinator,
         menuSearchCoordinator: menuSearchCoordinator,
         windowSwitchCoordinator: windowSwitchCoordinator,
-        notesCoordinator: notesCoordinator, extensionCoordinator: extensionCoordinator,
+        notesCoordinator: notesCoordinator,
         calendarCoordinator: calendarCoordinator,
         core: self)
     @ObservationIgnored private(set) lazy var fallbackCoordinator = FallbackCoordinator(
@@ -218,7 +216,6 @@ final class AppCore {
         appIndex = AppIndex(ranking: launcherRanking, aliases: aliases)
         let clipboardManager = ClipboardManager(store: clipboardStore, settings: settings)
         self.clipboardManager = clipboardManager
-        extensions = ExtensionManager(clipboardStore: clipboardStore)
         snippetsStore = SnippetsStore()
         textInjector = TextInjector(
             clipboardManager: clipboardManager,
@@ -246,8 +243,7 @@ final class AppCore {
 
             appIndex.start(settings: settings)
             clipboardCoordinator.applyEnabled()
-            extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
-            extensionCoordinator.applyEnabled()
+            nativeExtensions.start(appIndex: appIndex)
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -327,10 +323,10 @@ final class AppCore {
                 self?.appleShortcutCoordinator.run(id: id)
             }
             hotKeys.onRunExtensionCommand = { [weak self] entryID in
-                self?.extensionCoordinator.runExtensionCommand(entryID: entryID)
-            }
-            extensions.onDidUninstall = { [weak self] entryIDs in
-                self?.extensionCoordinator.removeExtensionReferences(entryIDs: entryIDs)
+                guard let self else { return }
+                self.nativeExtensions.open(
+                    entryID: entryID, paletteCoordinator: self.paletteCoordinator,
+                    palette: self.palette)
             }
             hotKeys.displayName = { [weak self] action in self?.hotKeyDisplayName(for: action) }
             hotKeys.allowsAction = { [weak self] action in
@@ -354,6 +350,22 @@ final class AppCore {
                 quickActionIDs: Set(customQuickActions.actions.map(\.id)))
             // Keeps running while Carbon pauses: the recorder needs its rewritten flags.
             hyperKeyTap.start(settings: settings)
+            keyRemapper.onTogglePalette = { [weak self] in
+                self?.paletteCoordinator.togglePalette()
+            }
+            keyRemapper.onOpenNativeExtension = { [weak self] id in
+                guard let self else { return }
+                self.nativeExtensions.open(
+                    id: id, paletteCoordinator: self.paletteCoordinator, palette: self.palette)
+            }
+            keyRemapper.onShowHUD = { [weak self] text in
+                self?.showMessage(text, tone: .neutral)
+            }
+            keyRemapper.onDismissHUD = { [weak self] in
+                self?.hideProgress()
+            }
+            keyRemapper.start()
+            paletteCoordinator.prewarm()
 
             snippetsStore.onSnapshot = { [weak self] snapshot in
                 guard let self else { return }
@@ -389,22 +401,12 @@ final class AppCore {
     }
 
     func handleOpenURL(_ url: URL) {
-        switch ExtensionOAuthSession.handleCallbackURL(url) {
-        case .delivered:
-            paletteCoordinator.showPalette(mode: .extensionCommand, restoreAnyMode: true)
-            return
-        case .expired:
-            showMessage("Sign-in expired — run the command again", tone: .danger)
-            return
-        case .ignored:
-            break
-        }
-        guard ExtensionDeepLink.claims(url) else { return }
-        guard let link = ExtensionDeepLink.parse(url: url) else {
-            paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
+        if nativeExtensions.handleDeepLink(
+            url, paletteCoordinator: paletteCoordinator, palette: palette)
+        {
             return
         }
-        extensionCoordinator.runDeepLink(link)
+        paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
     }
 
     /// The store-backed half of the conflict message; `HotKeyManager` names the catalogs itself.
@@ -467,6 +469,7 @@ final class AppCore {
     func prepareForTermination() {
         clipboardTextIndexer?.stop()
         // Caps Lock first: its remap is the one teardown that outlives the process.
+        keyRemapper.prepareForTermination()
         hyperKeyTap.prepareForTermination()
         windowLayoutCoordinator.prepareForTermination()
         inputSourceSwitcher.endSession()
@@ -644,7 +647,7 @@ final class AppCore {
     var currentActivity: UpdateActivity {
         UpdateActivity(
             isExpandingSnippet: textInjector.isDelivering,
-            isRunningExtension: extensions.running != nil,
+            isRunningExtension: nativeExtensions.active != nil,
             isUninstalling: uninstall.isTrashing,
             isRecordingHotKey: hotKeys.recordingAction != nil,
             isShowingDialog: isShowingDialog,

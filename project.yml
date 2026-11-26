@@ -15,7 +15,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     # Stable self-signed identity so macOS keeps the Accessibility grant across rebuilds.
     # Create it once — see docs/signing.md.
-    CODE_SIGN_IDENTITY: "Tinycast Self-Signed"
+    CODE_SIGN_IDENTITY: "Apple Development: Justas Polikevicius (2WHP93J3Z3)"
     SWIFT_STRICT_CONCURRENCY: complete
   configs:
     Release:
